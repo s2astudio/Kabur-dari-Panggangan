@@ -5,7 +5,7 @@ service cloud.firestore {
     match /scores/{uid} {
       function pemilik() {
         return request.auth != null && request.auth.uid == uid
-          && request.auth.token.firebase.sign_in_provider == 'google.com';
+          && request.auth.token.firebase.sign_in_provider == 'anonymous';
       }
       function nilai(d, k) { return d.get(k, 0); }
       function wajar(d, k) { return !(k in d) || (d[k] is int && d[k] >= 1 && d[k] <= 12000); }

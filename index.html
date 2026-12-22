@@ -120,7 +120,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #pForm{display:flex;gap:8px}#pNama{flex:1;font:800 16px Nunito,sans-serif;color:var(--char);background:var(--cream);border:0;border-radius:12px;padding:0 12px;min-height:46px;user-select:text;-webkit-user-select:text}
 #papan .akun{text-align:center}#papan .akun p{margin:0 0 10px;font-size:15px}
 #papan .mini{display:flex;justify-content:center;gap:8px;margin-top:8px}#papan .mini button{background:none;font-size:14px;text-decoration:underline;padding:0 10px}
-#pLogin{background:#fff;color:#2a2a2a;border-radius:14px;padding:0 20px;min-height:50px;font-weight:900}#pForm button{background:var(--butter);color:var(--char);border-radius:12px;padding:0 14px;font-weight:900}
+#pForm button{background:var(--butter);color:var(--char);border-radius:12px;padding:0 14px;font-weight:900}
 #papan button:disabled{opacity:.5}#pInfo:empty{display:none}#pInfo{text-align:center;color:var(--butter);font-size:15px}
 </style>
 <div id="papan" role="dialog" aria-label="Papan skor" hidden><div class="p">
@@ -128,10 +128,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   <div id="pTab"><button data-t="total">Total</button><button data-t="1">1</button><button data-t="2">2</button><button data-t="3">3</button><button data-t="4">4</button><button data-t="5">5</button></div>
   <ol id="pList"></ol><ol id="pAku"></ol>
   <div id="pInfo" role="status"></div>
-  <div class="akun" id="pTamu"><p>Masuk untuk menyimpan skormu. Yang tampil hanya nama panggilan, bukan nama atau email Google.</p><button id="pLogin">Masuk dengan Google</button></div>
-  <div class="akun" id="pMasuk" hidden><form id="pForm"><input id="pNama" maxlength="16" placeholder="Nama panggilan" aria-label="Nama panggilan" autocomplete="nickname"><button id="pSimpan">Simpan skor</button></form><div class="mini"><button id="pKeluar">Keluar</button><button id="pHapus">Hapus skorku</button></div></div>
+  <div class="akun" id="pMasuk" hidden><form id="pForm"><input id="pNama" maxlength="16" placeholder="Nama panggilan" aria-label="Nama panggilan" autocomplete="nickname"><button id="pSimpan">Simpan skor</button></form><div class="mini"><button id="pHapus">Hapus skorku</button></div></div>
 </div></div>
-<div id="err" class="card" hidden><h2>Game belum bisa dimuat</h2><p>Perlu koneksi internet dan browser yang mendukung WebGL. Coba muat ulang halaman ini.</p></div>
+<style>#nama{position:fixed;inset:0;z-index:6;background:rgba(34,8,0,.82);display:grid;place-items:center;padding:16px;touch-action:auto;text-align:center}
+#nForm{width:min(100%,380px);background:#4a1706;border-radius:22px;padding:24px 18px 14px;display:grid;gap:12px}#nForm h2{font:400 28px/1.05 Chango,Nunito,sans-serif;margin:0}#nForm p{margin:0;font-size:15px}
+#nIsi{font:800 18px Nunito,sans-serif;color:var(--char);background:var(--cream);border:0;border-radius:14px;padding:0 14px;min-height:54px;text-align:center;user-select:text;-webkit-user-select:text}#nInfo{color:var(--butter)}#nInfo:empty{display:none}#nNanti{background:none;font-size:15px;text-decoration:underline}</style>
+<div id="nama" role="dialog" aria-label="Pilih username" hidden><form id="nForm"><h2>Siapa namamu?</h2><p>Nama ini tampil di papan skor. Jangan pakai email atau nomor HP.</p><input id="nIsi" maxlength="16" placeholder="Username" aria-label="Username" autocomplete="nickname"><p id="nInfo" role="status"></p><button class="big">Main</button><button type="button" id="nNanti">Nanti saja</button></form></div>
+<div id="err" class="card" hidden><h2>Game belum bisa dimuat</h2><p>Perlu koneksi internet dan browser yang mendukung WebGL. Coba muat ulang halaman ini.</p><div class="a"><button class="ghost" id="errPapan">Lihat papan skor</button></div></div>
 
 <script src="three.min.js"></script>
 <script>
@@ -655,7 +658,7 @@ let lt=0;function loop(t){requestAnimationFrame(loop);const d=(t-lt)/1000;lt=t;i
 /* ================= KONTROL ================= */
 const lane=d=>{if(!['pan','table','sink'].includes(G.phase)||G.paused||H.slip>.35)return;if(G.phase==='sink'){d>0?stroke():H.vx-=1.8;return}H.lane=clamp(H.lane+d,-1,1)};
 const act=()=>{if(G.phase==='intro'){if(G.t>.35)go()}else if(!G.paused)tryJump()};
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||!$('#papan').hidden)return;if(e.target.tagName==='BUTTON'&&(e.key===' '||e.key==='Enter')&&!['pan','table','sink','tumble'].includes(G.phase))return;const k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')lane(-1);else if(k==='arrowright'||k==='d')lane(1);else if([' ','arrowup','w','enter'].includes(k)){e.preventDefault();if(!e.repeat)act()}else if(k==='arrowdown'||k==='s')duck();else if(k==='escape'||k==='p')pause(!G.paused)});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||!$('#papan').hidden||!$('#nama').hidden)return;if(e.target.tagName==='BUTTON'&&(e.key===' '||e.key==='Enter')&&!['pan','table','sink','tumble'].includes(G.phase))return;const k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')lane(-1);else if(k==='arrowright'||k==='d')lane(1);else if([' ','arrowup','w','enter'].includes(k)){e.preventDefault();if(!e.repeat)act()}else if(k==='arrowdown'||k==='s')duck();else if(k==='escape'||k==='p')pause(!G.paused)});
 let pt=null;cv.addEventListener('pointerdown',e=>{pt={x:e.clientX,y:e.clientY,u:false};if(G.phase==='intro')act();else if(G.phase==='sink'&&!G.paused){stroke();pt=null}});
 addEventListener('pointermove',e=>{if(!pt||pt.u==='v')return;const dx=e.clientX-pt.x,dy=e.clientY-pt.y;if(Math.abs(dx)>26&&Math.abs(dx)>Math.abs(dy)){lane(Math.sign(dx));pt.x=e.clientX;pt.y=e.clientY;pt.u=true}else if(!pt.u&&dy<-26){act();pt.u='v'}else if(!pt.u&&dy>34){duck();pt.u='v'}});
 addEventListener('pointerup',e=>{if(pt&&!pt.u&&e.target===cv&&G.phase!=='intro')act();pt=null});addEventListener('pointercancel',()=>pt=null);

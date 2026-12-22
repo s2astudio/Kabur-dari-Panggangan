@@ -1,4 +1,4 @@
-// Papan skor: login Google + Cloud Firestore
+// Papan skor: cukup username (akun anonim Firebase per perangkat) + Cloud Firestore
 import { firebaseConfig } from './firebase-config.js';
 const V = '13.5.1', CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 const $ = s => document.querySelector(s), KEY = 'jagung-skor';
@@ -7,8 +7,9 @@ const siap = !Object.values(firebaseConfig).some(v => /ISI_DI_SINI/.test(v));
 
 let lokal = [0, 0, 0, 0, 0];
 try { const a = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(a)) lokal = lokal.map((_, i) => Math.floor(Number(a[i])) || 0); } catch (e) {}
-const ingat = v => { try { v ? localStorage.setItem('jagung-login', '1') : localStorage.removeItem('jagung-login'); } catch (e) {} };
-const pernah = () => { try { return !!localStorage.getItem('jagung-login'); } catch (e) { return false; } };
+let nama = ''; try { nama = localStorage.getItem('jagung-nama') || ''; } catch (e) {}
+const ingatNama = n => { nama = n; try { n ? localStorage.setItem('jagung-nama', n) : localStorage.removeItem('jagung-nama'); } catch (e) {} };
+const rapi = v => v.trim().replace(/\s+/g, ' ');
 const simpanLokal = () => { try { localStorage.setItem(KEY, JSON.stringify(lokal)); } catch (e) {} };
 
 let fb = null, user = null, saya = null, tab = 'total', muat = null, antre = Promise.resolve(), urut = 0;
@@ -30,11 +31,13 @@ function mulai() {
 const dok = () => fb.F.doc(fb.db, 'scores', user.uid);
 async function bacaSaya() { const s = await fb.F.getDoc(dok()); saya = s.exists() ? s.data() : null; }
 
+async function masuk() { await mulai(); if (!user) { user = (await fb.U.signInAnonymously(fb.auth)).user; await bacaSaya(); } }
+
 /* Gabungkan skor terbaik di perangkat dengan yang di server, lalu simpan bila ada yang naik. */
-function kirim(nama) {
+function kirim() {
   return antre = antre.catch(() => {}).then(async () => {
     if (!user) return;
-    const name = nama || saya?.name; if (!name) return;
+    const name = nama || saya?.name; if (!name || (!saya && !lokal.some(Boolean))) return;
     const d = { name, total: 0, updatedAt: fb.F.serverTimestamp() }; let naik = !saya || name !== saya.name;
     lokal.forEach((v, i) => { const k = 's' + (i + 1), lama = saya?.[k] || 0, b = Math.max(lama, Math.min(12000, v)); if (b > lama) naik = true; if (b > 0) d[k] = b; d.total += b; });
     if (!naik) return;
@@ -45,9 +48,9 @@ function kirim(nama) {
 }
 const pesan = e => ({
   'belum-diatur': 'Papan skor segera hadir. Skormu tetap tersimpan di perangkat ini.',
-  'auth/popup-blocked': 'Jendela login diblokir browser. Izinkan pop-up, lalu coba lagi.',
-  'auth/unauthorized-domain': 'Alamat situs ini belum didaftarkan di Firebase (Authorized domains).',
-  'auth/operation-not-allowed': 'Login Google belum diaktifkan di Firebase.',
+  'auth/operation-not-allowed': 'Papan skor belum diaktifkan di Firebase.',
+  'auth/admin-restricted-operation': 'Papan skor belum diaktifkan di Firebase.',
+  'auth/too-many-requests': 'Terlalu banyak percobaan. Coba lagi nanti.',
   'auth/network-request-failed': 'Koneksi terputus. Coba lagi.',
   'permission-denied': 'Ditolak server. Tunggu beberapa detik lalu coba lagi.',
   'resource-exhausted': 'Kuota harian papan skor habis. Coba lagi besok.',
@@ -73,30 +76,24 @@ async function gambar() {
       const p = await F.getCountFromServer(F.query(c, F.where(k, '>', saya[k]), F.orderBy(k, 'desc'), F.limit(500))).catch(() => null); if (no !== urut) return;
       const r = p ? p.data().count + 1 : '-'; $('#pAku').replaceChildren(baris(r > 500 ? '500+' : r, saya, k, true));
     }
-  } catch (e) { if (no !== urut) return; console.warn(e); ol.replaceChildren(el('li', 'kosong', pesan(e))); $('#pTamu').hidden = !siap; }
+  } catch (e) { if (no !== urut) return; console.warn(e); ol.replaceChildren(el('li', 'kosong', pesan(e))); }
 }
 function akun() {
-  $('#pTamu').hidden = !!user; $('#pMasuk').hidden = !user;
-  if (user) { const n = $('#pNama'); if (document.activeElement !== n) n.value = saya?.name || ''; $('#pSimpan').textContent = saya ? 'Ganti nama' : 'Simpan skor'; if (!saya) info('Pilih nama panggilan yang akan tampil di papan skor.'); }
+  $('#pMasuk').hidden = !siap; const n = $('#pNama'); if (document.activeElement !== n) n.value = saya?.name || nama;
+  $('#pSimpan').textContent = saya ? 'Ganti nama' : 'Simpan skor'; $('#pHapus').hidden = !saya;
 }
-async function aksi(f) { info(''); const b = [...document.querySelectorAll('#papan .akun button')]; b.forEach(x => x.disabled = true); try { await f(); } catch (e) { if (!/popup-closed|cancelled-popup/.test(e?.code)) { console.warn(e); info(pesan(e)); } } finally { b.forEach(x => x.disabled = false); } }
+async function aksi(f) { info(''); const b = [...document.querySelectorAll('#papan .akun button')]; b.forEach(x => x.disabled = true); try { await f(); } catch (e) { console.warn(e); info(pesan(e)); } finally { b.forEach(x => x.disabled = false); } }
 
-$('#pLogin').onclick = () => aksi(async () => {
-  if (/FBAN|FBAV|Instagram|Barcelona|Line\/|TikTok|musical_ly|; wv\)/i.test(navigator.userAgent)) { info('Google menolak login dari browser di dalam aplikasi. Buka halaman ini di Chrome atau Safari.'); return; }
-  if (!fb) await mulai();
-  const p = new fb.U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
-  const r = await fb.U.signInWithPopup(fb.auth, p); user = r.user; ingat(1); await bacaSaya(); if (saya) await kirim(); gambar();
-});
-$('#pForm').onsubmit = e => { e.preventDefault(); const n = $('#pNama').value.trim().replace(/\s+/g, ' '); if (!NAMA.test(n)) { info('Nama 3 sampai 16 karakter: huruf, angka, spasi, titik, - atau _.'); return; }
-  if (!lokal.some(Boolean) && !saya) { info('Tamatkan minimal satu level dulu, baru skornya bisa disimpan.'); return; }
-  aksi(async () => { await kirim(n); await gambar(); info('Tersimpan!'); }); };
-$('#pKeluar').onclick = () => aksi(async () => { await fb.U.signOut(fb.auth); user = saya = null; ingat(0); lokal = [0, 0, 0, 0, 0]; simpanLokal(); gambar(); });
+$('#pForm').onsubmit = e => { e.preventDefault(); const n = rapi($('#pNama').value); if (!NAMA.test(n)) { info('Nama 3 sampai 16 karakter: huruf, angka, spasi, titik, - atau _.'); return; }
+  ingatNama(n);
+  if (!lokal.some(Boolean) && !saya) { info('Nama tersimpan! Skormu masuk papan setelah satu level tamat.'); return; }
+  aksi(async () => { await masuk(); await kirim(); await gambar(); info('Tersimpan!'); }); };
 let yakin = 0; $('#pHapus').onclick = e => { const b = e.currentTarget; if (Date.now() - yakin > 4000) { yakin = Date.now(); b.textContent = 'Yakin? Ketuk lagi'; setTimeout(() => b.textContent = 'Hapus skorku', 4000); return; } yakin = 0;
-  aksi(async () => { await fb.F.deleteDoc(dok()); saya = null; lokal = [0, 0, 0, 0, 0]; simpanLokal(); await gambar(); info('Skormu sudah dihapus dari papan.'); }); };
+  aksi(async () => { await fb.F.deleteDoc(dok()); saya = null; lokal = [0, 0, 0, 0, 0]; simpanLokal(); ingatNama(''); await gambar(); info('Skormu sudah dihapus dari papan.'); }); };
 $('#pTab').onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; gambar(); } };
 const buka = t => { if (t) tab = String(t); $('#papan').hidden = false; info(''); if (fb) akun(); gambar(); };
 $('#pTutup').onclick = () => { $('#papan').hidden = true; };
-$('#btnPapan').onclick = () => buka('total');
+$('#btnPapan').onclick = $('#errPapan').onclick = () => buka('total');
 $('#btnSkor').onclick = () => buka(window.skorTerakhir?.level || 'total');
 
 /* Dipanggil game setiap kali level tamat. */
@@ -104,8 +101,12 @@ addEventListener('level-tamat', async e => {
   const { level, skor } = e.detail, t = $('#skorKet'), rekor = skor > lokal[level - 1];
   if (rekor) { lokal[level - 1] = skor; simpanLokal(); }
   t.textContent = rekor ? 'Rekor barumu!' : `Rekormu ${fmt(lokal[level - 1])}`;
-  if (!siap || !pernah()) return;
-  try { await mulai(); if (user && saya) { await kirim(); if (rekor && window.skorTerakhir === e.detail) t.textContent = 'Rekor barumu, tersimpan di papan skor!'; } } catch (x) { console.warn(x); }
+  if (!siap || !nama) return;
+  try { await masuk(); if (user) { await kirim(); if (rekor && window.skorTerakhir === e.detail) t.textContent = 'Rekor barumu, tersimpan di papan skor!'; } } catch (x) { console.warn(x); }
 });
-/* Pemain yang pernah login langsung tersambung lagi. */
-if (siap && pernah()) mulai().catch(() => {});
+/* Tanya username sekali, sebelum permainan pertama. */
+const main = $('#play').onclick, tutupNama = () => { $('#nama').hidden = true; main(); }; let ditanya = false;
+$('#play').onclick = () => { if (!siap || nama || ditanya) return main(); ditanya = true; $('#nama').hidden = false; $('#nIsi').focus(); };
+$('#nForm').onsubmit = e => { e.preventDefault(); const n = rapi($('#nIsi').value); if (!NAMA.test(n)) { $('#nInfo').textContent = 'Nama 3 sampai 16 karakter: huruf, angka, spasi, titik, - atau _.'; return; } ingatNama(n); tutupNama(); };
+$('#nNanti').onclick = tutupNama;
+if (siap && nama && lokal.some(Boolean)) mulai().catch(() => {});
