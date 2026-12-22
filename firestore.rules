@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Satu dokumen per pemain: scores/{uid}
+    match /scores/{uid} {
+      function pemilik() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      function nilai(d, k) { return d.get(k, 0); }
+      function wajar(d, k) { return !(k in d) || (d[k] is int && d[k] >= 1 && d[k] <= 12000); }
+      function sah(d) {
+        return d.keys().hasOnly(['name', 's1', 's2', 's3', 's4', 's5', 'total', 'updatedAt'])
+          && d.keys().hasAll(['name', 'total', 'updatedAt'])
+          && d.name is string && d.name.matches('^[A-Za-z0-9_. -]{3,16}$')
+          && wajar(d, 's1') && wajar(d, 's2') && wajar(d, 's3') && wajar(d, 's4') && wajar(d, 's5')
+          && d.total is int
+          && d.total == nilai(d, 's1') + nilai(d, 's2') + nilai(d, 's3') + nilai(d, 's4') + nilai(d, 's5')
+          && d.updatedAt == request.time;
+      }
+      function naik(k) { return nilai(request.resource.data, k) >= nilai(resource.data, k); }
+
+      allow get: if true;
+      allow list: if request.query.limit <= 500;
+      allow create: if pemilik() && sah(request.resource.data);
+      // Skor hanya boleh naik, dan paling cepat sekali tiap 5 detik.
+      allow update: if pemilik() && sah(request.resource.data)
+        && naik('s1') && naik('s2') && naik('s3') && naik('s4') && naik('s5')
+        && request.time > resource.data.updatedAt + duration.value(5, 's');
+      allow delete: if pemilik();
+    }
+  }
+}
